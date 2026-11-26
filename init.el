@@ -7,7 +7,8 @@
 
 (setq package-archives '(("melpa" . "https://melpa.org/packages/")
 			 ("org" . "https://orgmode.org/elpa/")
-			 ("elpa" . "https://elpa.gnu.org/packages/")))
+			 ("elpa" . "https://elpa.gnu.org/packages/")
+			 ("nongnu" . "https://elpa.nongnu.org/nongnu/")))
 
 (package-initialize)
 (unless package-archive-contents
@@ -18,7 +19,15 @@
   (package-install 'use-package))
 
 (require 'use-package)
-(setq use-package-always-ensure t)
+
+(use-package auto-package-update
+  :custom
+  (auto-package-update-interval 7)
+  (auto-package-update-prompt-before-update t)
+  (auto-package-update-hide-results t)
+  :config
+  (auto-package-update-maybe)
+  (auto-package-update-at-time "09:00"))
 
 (setq inhibit-startup-message t)
 ;; (setq warning-minimum-level :error)
@@ -41,7 +50,9 @@
 
 (dolist (mode '(org-mode-hook
 		term-mode-hook
-		eshell-mode-hook))
+		eshell-mode-hook
+		shell-mode-hook
+		treemacs-mode-hook))
   (add-hook mode (lambda () (display-line-numbers-mode 0))))
 
 (electric-pair-mode 1) ;; Turns on electric pair mode to more easily wrap selected text in quotes
@@ -125,7 +136,7 @@
 
 (use-package doom-modeline
   :init (doom-modeline-mode 1)
-  :custom ((doom-modeline-height 15)))
+  :custom ((doom-modeline-height 25)))
 
 (use-package which-key
   :init (which-key-mode)
@@ -164,6 +175,30 @@
          ("C-r" . 'counsel-minibuffer-history))
   :config
   (counsel-mode 1))
+
+(use-package dired
+  :ensure nil
+  :commands (dired dired-jump)
+  :bind (("C-x C-n" . dired-jump))
+  :custom ((dired-listing-switches "-agho --group-directories-first")
+	   (dired-kill-when-opening-new-dired-buffer t))
+  :config
+  (evil-collection-define-key 'normal 'dired-mode-map
+    "h" 'dired-up-directory
+    "l" 'dired-find-file))
+
+(rune/leader-keys
+	    "c"  '(:ignore t :which-key "dired")
+	    "cd" '(dired-jump :which-key "dired jump"))
+
+(use-package all-the-icons-dired
+  :hook (dired-mode . all-the-icons-dired-mode))
+
+(use-package dired-hide-dotfiles
+  :hook (dired-mode . dired-hide-dotfiles-mode)
+  :config
+  (evil-collection-define-key 'normal 'dired-mode-map
+    "H" 'dired-hide-dotfiles-mode))
 
 ;; Preview files in dired
 (use-package dired-preview
@@ -372,6 +407,8 @@
 (add-to-list 'org-structure-template-alist '("sh" . "src shell"))
 (add-to-list 'org-structure-template-alist '("el" . "src emacs-lisp"))
 (add-to-list 'org-structure-template-alist '("py" . "src python"))
+(add-to-list 'org-structure-template-alist '("do" . "src dockerfile"))
+(add-to-list 'org-structure-template-alist '("sh" . "src shell"))
 
 ;; Automatically tangle our Emacs.org config file when we save it
 (defun efs/org-babel-tangle-config ()
@@ -422,25 +459,46 @@
   :config
   (lsp-enable-which-key-integration t))
 
+(use-package lsp-ui
+  :hook (lsp-mode . lsp-ui-mode))
+
+(use-package lsp-treemacs
+  :after lsp)
+
+(use-package lsp-ivy)
+
 (use-package nix-mode
+  :mode "\\.nix\\'"
   :ensure t
   :hook (nix-mode . lsp-deferred))
 
 (use-package lua-mode
+  :mode "\\.lua\\'"
   :ensure t
   :hook (lua-mode . lsp-deferred))
 
-(use-package lsp-ui
+(use-package dockerfile-mode
   :ensure t
-  :commands lsp-ui-mode)
+  :hook (dockerfile-mode . lsp-deferred))
 
 ;; Code completion
 (use-package company
   :ensure t
-  :hook (prog-mode . company-mode)
-  :config
-  (setq company-idle-delay 0.1
-	company-minimum-prefix-length 1))
+  :after lsp-mode
+  :hook (lsp-mode . company-mode)
+  :bind (:map company-active-map
+	  ("<tab>" . company-completion-selection))
+        (:map lsp-mode-map
+	  ("<tab>" . compant-indent-or-complete-common))
+  :custom
+  (company-idle-delay 0.0)
+  (company-minimum-prefix-length 1))
+
+(use-package company-box
+  :hook (company-mode . company-box-mode))
+
+(use-package geiser-guile
+  :ensure t)
 
 ;; HTML writing with impatient mode
 (use-package simple-httpd
@@ -458,13 +516,50 @@
 
 (keymap-global-set "C-x w" #'elfeed)
 (setq elfeed-feeds
-      '("https://piefed.social/c/perfectdark@lemmy.world/feed"
-	"https://veronicaexplains.net/feed"
+      '("https://veronicaexplains.net/feed"
 	"https://マリウス.com/index.xml"
 	"https://soatok.blog/feed"
 	"https://100r.ca/links/rss.xml"
 	"https://feeds.arstechnica.com/arstechnica/index"
-	"http://science.sciencemag.org/rss/current.xml"))
+	"https://akselmo.dev/feed.xml"
+	"https://cyrneko.eu/blog/feed.atom"
+	"https://www.al3rez.com/rss"
+	"https://phala.isatty.net/~amber/hacks/index.atom"
+	"https://blog.avas.space/feed/"
+	"https://bowshock.nl/index.xml"
+	"https://christiantietze.de/feed.atom"
+	"https://coredumped.dev/index.xml"
+	"https://deskto.ps/rss"
+	"https://donovan-ratefison.mg/atom.xml"
+	"https://doubleloop.net/feed/"
+	"https://fzakaria.com/feed.xml"
+	"https://feeds.transistor.fm/full-time-nix"
+	"https://whynothugo.nl/posts.xml"
+	"https://hugo.md/index.xml"
+	"https://jeffbradberry.com/feeds/all.atom.xml"
+	"https://joarvarndt.se/rss.xml"
+	"https://joshblais.com/index.xml"
+	"https://jvns.ca/atom.xml"
+	"https://blog.kagi.com/rss.xml"
+	"https://kersed.net/index.xml"
+	"https://lazybea.rs/index.xml"
+	"https://lina.sh/blog/rss.xml"
+	"https://mtwb.blog/posts/index.xml"
+	"https://michael.stapelberg.ch/feed.xml"
+	"https://nicholassobolev.com/index.xml"
+	"https://karl-voit.at/feeds/lazyblorg-all.atom_1.0.links-and-content.xml"
+	"https://doingfedtime.com/rss/"
+	"https://sebastiano.tronto.net/blog/feed.xml"
+	"https://olddeuteronomy.github.io/index.xml"
+	"https://blog.tymscar.com/index.xml"
+	"https://voidcruiser.nl/index.xml"
+	"https://themkat.net/feed.xml"
+	"https://mau.fi/blog/index.rss"
+	"https://ultrarare.space/en/index.xml"
+	"https://whhone.com/index.xml"
+	"https://planet.emacslife.com/atom.xml"
+	"https://wiki.nixos.org/w/api.php?hidebots=1&translations=filter&urlversion=1&days=7&limit=50&action=feedrecentchanges&feedformat=atom"
+	"https://systemcrafters.net/rss"))
 (setq browse-url-browser-function 'eww-browse-url) ;; Opens articles in eww instead of external browser
 
 ;; Circe for IRC chat
@@ -477,6 +572,16 @@
 	 :port 6697
 	 :tls t
         :nick "Syzygy"
-	 :sasl-username "Syzygy"
-	 :sasl-password ,ionic1k-password
-        :channels ("#general" "#tech" "#networking"))))
+	:nickserv-password ,ionic1k-password)))
+
+(use-package sauron
+  :ensure t
+  :after jabber
+  :commands (sauron-start sauron-stop sauron-toggle-hide-show sauron-clear)
+  :bind (("C-c s s" . sauron-toggle-hide-show)
+         ("C-c s c" . sauron-clear))
+  :config
+  (setq sauron-modules '(sauron-jabber sauron-erc sauron-org sauron-notifications)
+        sauron-separate-frame nil
+        sauron-min-priority 2)
+  (sauron-start))
